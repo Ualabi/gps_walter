@@ -1,0 +1,11 @@
+# Siempre fin de línea LF, también en Windows: así la huella SHA-256 que
+# calcula herramientas/publicar.py es la misma que la del archivo en GitHub.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.bin binary
+*.zip binary
+*.step binary
+*.stp binary
+*.wrl binary

@@ -1,0 +1,21 @@
+# Revisa en cada push que firmware/version.json coincida con los archivos.
+# Si se te olvidó correr herramientas/publicar.py, GitHub te avisa con una X roja
+# (y así Walter nunca baja una versión con huellas equivocadas).
+name: Revisar version.json
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sintaxis de Python
+        run: python -m py_compile firmware/*.py herramientas/*.py
+      - name: version.json al día
+        run: python herramientas/publicar.py --revisar
