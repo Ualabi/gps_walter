@@ -11,7 +11,7 @@ acentos (`ubicación` = `UBICACION`). Solo responden los números de
 | `PARA` | Cancela todo lo pendiente (ubicaciones, ESTADO, AVISAME y SMS por enviar). |
 | `ESTADO` | Pide el saldo a Telcel (333) y manda un SMS: encendido/apagado y desde cuándo, bloqueo, batería, señal, última ubicación, tiempo activo, temperatura y saldo. |
 | `PING` | Hace ping a www.google.com: sirve para saber si la SIM tiene internet. |
-| `VERSION` | Qué versión tiene Walter y cuál hay en GitHub (rama `estable`). |
+| `VERSION` | Qué versión tiene Walter y cuál hay en GitHub (rama `GITHUB_RAMA`, normalmente `main`). |
 | `BATERIA` | Voltaje de la batería (divisor en IO9). |
 | `BLOQUEA` | **Solo `ADMINISTRADORES`.** Abre el relevador para que la camioneta no pueda arrancar. Si está encendida, espera a que se apague y entonces bloquea y avisa. |
 | `DESBLOQUEA` | **Solo `ADMINISTRADORES`.** Cierra el relevador: la camioneta puede arrancar. También cancela un bloqueo que estaba esperando. |

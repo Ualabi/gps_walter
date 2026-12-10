@@ -6,9 +6,10 @@ Walter no baja todo el repositorio: baja solo los archivos de `firmware/`
 que aparecen en `firmware/version.json`. Ese archivo dice la versión y la
 **huella SHA-256** de cada archivo, y lo genera `herramientas/publicar.py`.
 
-Walter se actualiza desde la rama **`estable`**. Puedes subir cambios a
-`main` todo lo que quieras; los coches solo cambian cuando tú pasas una
-versión a `estable`.
+Walter se actualiza desde la rama **`main`** (`GITHUB_RAMA` en `config.py`).
+Los coches no cambian solos: solo cuando mandas `ACTUALIZA`. Aun así, todo
+lo que subas a `main` es lo que bajará el próximo `ACTUALIZA`, así que sube
+a `main` solo versiones probadas.
 
 ## Publicar una versión nueva
 
@@ -20,14 +21,13 @@ versión a `estable`.
    python herramientas/publicar.py 1.1
    ```
 
-3. Sube a GitHub, crea la etiqueta y pásala a `estable`:
+3. Sube a GitHub con su etiqueta:
 
    ```shell
    git add -A
    git commit -m "Version 1.1"
    git tag v1.1
    git push origin main v1.1
-   git push origin main:estable
    ```
 
 4. Espera unos 5 minutos (GitHub tarda en refrescar sus copias) y manda
@@ -36,7 +36,7 @@ versión a `estable`.
 
 ## Qué pasa dentro de Walter
 
-1. Lee `version.json` de la rama `estable`. Si es la misma versión que tiene,
+1. Lee `version.json` de la rama `main`. Si es la misma versión que tiene,
    responde "Ya tengo la v1.1".
 2. Baja cada archivo desde la etiqueta `v1.1`, en pedazos de 1 KB, a la
    carpeta `/nuevo`. Revisa tamaño y huella. Si algo falla, borra `/nuevo`,

@@ -1,14 +1,14 @@
 {
-  "version": "1.1",
-  "ref": "v1.1",
+  "version": "1.2",
+  "ref": "v1.2",
   "archivos": {
     "ota.py": {
-      "tam": 10908,
-      "sha256": "ee1d5fe3f081248e5f93c903806576243fa8f278d17f54875625e4426a4c8b4c"
+      "tam": 10915,
+      "sha256": "5e26dc7cb4a740a7606f46c182e8e454a016ceba47cfda9624c3aaeabde69d9f"
     },
     "programa.py": {
-      "tam": 38172,
-      "sha256": "95e668b4cb5ddeef2968237bb7f22ea8c31cff04364e65e63871d6bdf888101f"
+      "tam": 39345,
+      "sha256": "cafa8cd92452dcac9c1352866b6e53fab157d7df846253b436e46de6d27046ea"
     },
     "sms.py": {
       "tam": 5857,

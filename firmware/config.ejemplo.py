@@ -20,7 +20,7 @@ CELL_APN = ''                    # APN de tu SIM, si hace falta
 
 # --- Actualización por SMS ---
 GITHUB_REPO = 'TU_USUARIO/gps-familia'   # usuario/repositorio en GitHub
-GITHUB_RAMA = 'estable'                  # rama de donde se actualiza
+GITHUB_RAMA = 'main'                     # rama de donde se actualiza
 OTA_BLOQUE = 1024                        # bytes por pedazo al descargar
 
 # --- PCB (v1.1) ---

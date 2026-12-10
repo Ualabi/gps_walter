@@ -35,7 +35,7 @@ diseño de la PCB se usa mucho CERN-OHL-P. Es tu decisión.
 
 **No.** Walter no descarga el repositorio completo. Hace esto:
 
-1. Descarga **un solo archivo pequeño**: `firmware/version.json` de la rama `estable`.
+1. Descarga **un solo archivo pequeño**: `firmware/version.json` de la rama `main`.
 2. Ese archivo trae la lista de lo que hay que bajar. Hoy son solo:
    `programa.py`, `sms.py` y `ota.py` (unos 55 KB en total).
 3. Baja **solo esos archivos**, uno por uno, desde
@@ -118,7 +118,6 @@ camioneta está bloqueada).
    git push -u origin main
    git tag v1.1
    git push origin v1.1
-   git push origin main:estable
    ```
 
 6. Abre el repositorio en GitHub y revisa que `config.py` **no** aparezca.
@@ -135,14 +134,13 @@ hay en GitHub.
 1. Edita los archivos de `firmware/` y, si puedes, pruébalos por cable.
 2. Escoge una versión nueva y genera la lista:
    `python herramientas/publicar.py 1.2`
-3. Sube y pasa a `estable`:
+3. Sube a GitHub con su etiqueta:
 
    ```shell
    git add -A
    git commit -m "Version 1.2"
    git tag v1.2
    git push origin main v1.2
-   git push origin main:estable
    ```
 
 4. Espera unos 5 minutos y manda `VERSION`. Debe decir que en GitHub está la v1.2.
@@ -151,8 +149,8 @@ hay en GitHub.
 ### D. Si solo cambias documentación, KiCad o PDFs
 
 Haz `git add`, `git commit` y `git push` a `main` como siempre. **No hace falta**
-correr `publicar.py`, crear etiqueta ni tocar `estable`, porque Walter no ve
-esos archivos. Puedes pasarlos a `estable` en la próxima versión del programa.
+correr `publicar.py` ni crear etiqueta, porque Walter no ve esos archivos
+(`version.json` no cambia, así que `ACTUALIZA` responde "Ya tengo la v…").
 
 ---
 

@@ -25,6 +25,8 @@
 # 13. Botón (IO8): toque corto = manda la ubicación al NUMERO_AVISO;
 #     mantenerlo 13 s = desbloquea (los últimos 3 s parpadea el LED del
 #     tablero) y avisa por SMS (si BOTON_DESBLOQUEA = True en config.py).
+# 14. Con "ECHO <palabra>" responde la primera palabra (máx. 10 caracteres),
+#     o "echo" si no hay palabra. Sirve para probar que recibe y contesta.
 #  Si un SMS no se puede enviar (sin señal), se reintenta después.
 # =====================================================================
 
@@ -75,7 +77,7 @@ AUTORIZADOS = getattr(config, 'AUTORIZADOS', [])
 ADMINISTRADORES = getattr(config, 'ADMINISTRADORES', []) or [NUMERO_AVISO]
 CELL_APN = getattr(config, 'CELL_APN', '')
 GITHUB_REPO = getattr(config, 'GITHUB_REPO', '')
-GITHUB_RAMA = getattr(config, 'GITHUB_RAMA', 'estable')
+GITHUB_RAMA = getattr(config, 'GITHUB_RAMA', 'main')
 OTA_BLOQUE = getattr(config, 'OTA_BLOQUE', 1024)
 ANTIRREBOTE_S = 2                # el encendido debe durar 2 s para contar
 
@@ -410,6 +412,29 @@ def normalizar(texto):
     return ''.join(c for c in t if c.isalpha())
 
 
+# Caracteres que ECHO puede devolver: solo los que valen lo mismo en ASCII y
+# en el alfabeto GSM del SMS. Fuera quedan los de control (Ctrl+Z termina el
+# SMS, ESC lo cancela, CR/LF), las comillas y lo que el módem cambiaría.
+ECHO_PERMITIDOS = ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+                   '0123456789!#%&()*+,-./:;<=>?')
+ECHO_MAX = 10
+
+
+def comando_echo(texto):
+    """'echo palabra x' -> 'palabra'. None si el SMS no es un ECHO.
+
+    El texto del SMS es solo un dato: nunca se evalúa ni se ejecuta; se
+    filtra carácter por carácter y se recorta a ECHO_MAX.
+    """
+    partes = texto.split()
+    if not partes or partes[0].upper() != 'ECHO':
+        return None
+    if len(partes) < 2:
+        return 'echo'
+    palabra = ''.join(c for c in partes[1] if c in ECHO_PERMITIDOS)[:ECHO_MAX]
+    return palabra or 'echo'
+
+
 def numero_completo(numero):
     """'7771234567' -> '+527771234567' (el módem a veces quita el +52)."""
     n = ''.join(c for c in numero if c.isdigit() or c == '+')
@@ -640,6 +665,11 @@ async def revisar_sms():
             continue
         comando = normalizar(texto)
         numero = numero_completo(numero)
+        eco = comando_echo(texto)
+        if eco is not None:
+            pendientes.append([numero, eco])
+            log('ECHO para', numero)
+            continue
         if comando == 'PARA':
             parar_todo()
             pendientes.append([numero, 'Listo, cancele todo lo pendiente. Sigo atento a nuevos mensajes.'])

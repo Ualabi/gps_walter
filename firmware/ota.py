@@ -1,8 +1,8 @@
 # =====================================================================
 #  Actualización del programa por SMS ("ACTUALIZA").
 #
-#  1. Lee firmware/version.json de GitHub (rama GITHUB_RAMA, normalmente
-#     "estable"). Ahí está la versión y la huella SHA-256 de cada archivo.
+#  1. Lee firmware/version.json de GitHub (rama GITHUB_RAMA de config.py,
+#     normalmente "main"). Ahí está la versión y la huella SHA-256 de cada archivo.
 #  2. Si la versión es distinta a la instalada, baja cada archivo (en
 #     pedazos) a /nuevo y revisa su tamaño y su huella.
 #  3. Si todo llegó bien: copia los archivos actuales a /respaldo, marca
@@ -117,7 +117,7 @@ def confirmar():
 
 
 class Actualizador:
-    def __init__(self, modem, repo, rama='estable', bloque=1024):
+    def __init__(self, modem, repo, rama='main', bloque=1024):
         self.modem = modem
         self.repo = repo.strip('/')      # 'usuario/gps-familia'
         self.rama = rama

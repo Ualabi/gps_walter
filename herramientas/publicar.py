@@ -66,7 +66,6 @@ def publicar(version):
     print('  git commit -m "Version {}"'.format(version))
     print('  git tag v{}'.format(version))
     print('  git push origin main v{}'.format(version))
-    print('  git push origin main:estable')
     print()
     print('Luego manda ACTUALIZA por SMS a Walter.')
     return 0
