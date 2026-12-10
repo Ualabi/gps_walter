@@ -35,7 +35,7 @@
 ## Qué hace el programa
 
 1. Al arrancar: inicia el módem, revisa la SIM, configura GPS y SMS y
-   busca red. El LED azul (IO4) queda fijo mientras no hay red.
+   busca red. El LED azul (IO4) parpadea mientras no hay red y queda fijo cuando la encuentra.
 2. **Coche encendido** → manda por SMS la ubicación a `NUMERO_AVISO`.
 3. **Coche apagado** → si alguien mandó `AVISAME`, le manda la hora y el lugar.
 4. Revisa los SMS cada 15 s (o en cuanto llega uno) y responde los

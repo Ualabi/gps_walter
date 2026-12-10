@@ -41,7 +41,7 @@ diagrama y esta tabla.
 | Der. | IO8 | Botón (0 V = presionado). |
 | Der. | IO17 | LED rojo: trabajando. |
 | Der. | IO7 | LED verde: Walter encendido. |
-| Der. | IO4 | LED azul: fijo sin señal, parpadeo rápido con señal. |
+| Der. | IO4 | LED azul (PWM, `LED_AZUL_BRILLO`): fijo con señal, parpadeo sin señal. |
 | Izq. | IO12 | LED rojo del tablero: camioneta bloqueada. |
 | Izq. | IO13 | Transistor 1 → bobina **RESET** (pin 1 del relevador): **abre** el contacto = bloquea. |
 | Izq. | IO38 | LED amarillo: actividad del relevador. |

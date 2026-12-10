@@ -10,7 +10,8 @@ NUMERO_AVISO = '+52XXXXXXXXXX'   # a quién avisar al encender (siempre con +52)
 
 AUTORIZADOS = [                  # quién puede mandar comandos; vacío = cualquiera
     # '+52XXXXXXXXXX',           # se comparan los últimos 10 dígitos
-]
+]                                # los administradores pueden cambiarla por SMS
+                                 # (AUTORIZA / QUITA); eso se guarda en Walter
 
 ADMINISTRADORES = [              # quién puede mandar ACTUALIZA
     # '+52XXXXXXXXXX',           # vacío = solo NUMERO_AVISO
@@ -33,3 +34,4 @@ BATERIA_BAJA_V = None            # ej. 11.8 -> avisa por SMS si baja de eso
 RELEVADOR_PULSO_MS = 50          # pulso a la bobina SET/RESET
 BLOQUEO_SOLO_APAGADA = True      # True = nunca bloquea con el motor andando
 BOTON_DESBLOQUEA = True          # mantener el botón 13 s desbloquea
+LED_AZUL_BRILLO = 50             # brillo del LED azul (IO4), de 0 a 100 %

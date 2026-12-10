@@ -27,12 +27,16 @@
 #     tablero) y avisa por SMS (si BOTON_DESBLOQUEA = True en config.py).
 # 14. Con "ECHO <palabra>" responde la primera palabra (máx. 10 caracteres),
 #     o "echo" si no hay palabra. Sirve para probar que recibe y contesta.
+# 15. Con "AUTORIZA <numero>" / "QUITA <numero>" (solo ADMINISTRADORES) da
+#     de alta o quita números de AUTORIZADOS; "AUTORIZADOS" los lista. Se
+#     guardan en /autorizados.json (config.py no se toca).
 #  Si un SMS no se puede enviar (sin señal), se reintenta después.
 # =====================================================================
 
 import asyncio
 import json
 import machine  # type: ignore
+import os
 import sys
 import time
 
@@ -45,7 +49,7 @@ PIN_BATERIA = 9         # IO9: divisor de voltaje de la batería (ADC)
 PIN_BOTON = 8           # IO8: botón, 0 V = presionado
 PIN_LED_OCUPADO = 17    # IO17: LED rojo, encendido = trabajando
 PIN_LED_ENCENDIDO = 7   # IO7: LED verde (derecho), encendido = Walter prendido
-PIN_LED_SENAL = 4       # IO4: LED azul, fijo = sin señal, parpadeo rápido = con señal
+PIN_LED_SENAL = 4       # IO4: LED azul, fijo = con señal, parpadeo = sin señal (PWM)
 PIN_LED_TABLERO = 12    # IO12: LED rojo del tablero, encendido = camioneta bloqueada
 PIN_BOBINA_RESET = 13   # IO13: transistor 1, bobina RESET (abre el contacto = bloquea)
 PIN_LED_RELEVADOR = 38  # IO38: LED amarillo, actividad del relevador
@@ -73,12 +77,13 @@ from sms import SMS
 # ============================ AJUSTES ================================
 # Los datos personales vienen de config.py (no se sube a GitHub).
 NUMERO_AVISO = config.NUMERO_AVISO
-AUTORIZADOS = getattr(config, 'AUTORIZADOS', [])
+AUTORIZADOS_CONFIG = list(getattr(config, 'AUTORIZADOS', []))
 ADMINISTRADORES = getattr(config, 'ADMINISTRADORES', []) or [NUMERO_AVISO]
 CELL_APN = getattr(config, 'CELL_APN', '')
 GITHUB_REPO = getattr(config, 'GITHUB_REPO', '')
 GITHUB_RAMA = getattr(config, 'GITHUB_RAMA', 'main')
 OTA_BLOQUE = getattr(config, 'OTA_BLOQUE', 1024)
+LED_AZUL_BRILLO = getattr(config, 'LED_AZUL_BRILLO', 50)   # % de brillo (PWM)
 ANTIRREBOTE_S = 2                # el encendido debe durar 2 s para contar
 
 # Relevador biestable (G5RL-K1A-E): pulso a una bobina y se queda solo.
@@ -271,19 +276,30 @@ def texto_ubicacion(titulo, fix):
 # Contacto cerrado = la camioneta SÍ puede arrancar.
 
 def _guardar_relevador():
+    """Guarda en la memoria flash (no se borra al quitar la corriente).
+    Primero escribe un archivo temporal y luego lo renombra: si la batería
+    se muere justo al guardar, queda el archivo anterior completo."""
+    tmp = RELEVADOR_ARCHIVO + '.tmp'
     try:
-        with open(RELEVADOR_ARCHIVO, 'w') as f:
+        with open(tmp, 'w') as f:
             json.dump(relevador, f)
+        os.rename(tmp, RELEVADOR_ARCHIVO)
     except Exception as e:
         log('No se pudo guardar el estado del relevador:', e)
 
 
 def _leer_relevador():
-    try:
-        with open(RELEVADOR_ARCHIVO) as f:
-            relevador.update(json.load(f))
-    except Exception:
-        pass                       # primera vez: desbloqueada
+    """True si se leyó el estado guardado; False si no hay o está dañado."""
+    for ruta in (RELEVADOR_ARCHIVO, RELEVADOR_ARCHIVO + '.tmp'):
+        try:
+            with open(ruta) as f:
+                datos = json.load(f)
+            if isinstance(datos.get('bloqueado'), bool):
+                relevador.update(datos)
+                return True
+        except Exception:
+            pass
+    return False
 
 
 def _pulso(bobina):
@@ -328,7 +344,11 @@ def pedir_bloqueo(numero):
 def restaurar_relevador():
     """Al arrancar: el relevador recuerda su posición solo, pero se repite el
     pulso por si un golpe lo movió. Nunca bloquea con el motor andando."""
-    _leer_relevador()
+    if not _leer_relevador():
+        # Sin estado guardado (primera vez o archivo dañado): NO se mueve el
+        # relevador. Como es biestable, se queda como estaba al apagarse.
+        log('Sin estado guardado del relevador; lo dejo como esta')
+        return
     encendida = machine.Pin(PIN_IGNICION, machine.Pin.IN, machine.Pin.PULL_UP).value() == 0
     if not relevador['bloqueado']:
         mover_relevador(False)
@@ -447,7 +467,151 @@ def numero_completo(numero):
 
 
 def autorizado(numero):
+    """Los ADMINISTRADORES siempre pueden. Si la lista está vacía, cualquiera."""
+    if es_admin(numero):
+        return True
     return not AUTORIZADOS or any(n[-10:] == numero[-10:] for n in AUTORIZADOS)
+
+
+# --- Alta y baja de AUTORIZADOS por SMS (solo ADMINISTRADORES) ----------
+# Se guarda en AUTORIZADOS_ARCHIVO solo lo que cambió por SMS: "agregados"
+# y "quitados" (también se pueden quitar los de config.py). La lista que se
+# usa = (config.py + agregados) - quitados.
+AUTORIZADOS_ARCHIVO = '/autorizados.json'
+AUTORIZADOS_MAX = 20             # máximo de números agregados por SMS
+_cambios_aut = {'agregados': [], 'quitados': []}
+AUTORIZADOS = []
+
+
+def _solo_numero(n):
+    """Acepta solo cadenas de dígitos con '+' opcional al inicio."""
+    return isinstance(n, str) and 10 <= len(n) <= 16 and \
+        (n[1:] if n.startswith('+') else n).isdigit()
+
+
+def _recalcular_autorizados():
+    quitados = [q[-10:] for q in _cambios_aut['quitados']]
+    lista = []
+    for n in AUTORIZADOS_CONFIG + _cambios_aut['agregados']:
+        if n[-10:] not in quitados and all(x[-10:] != n[-10:] for x in lista):
+            lista.append(n)
+    AUTORIZADOS[:] = lista
+
+
+def _leer_autorizados():
+    try:
+        with open(AUTORIZADOS_ARCHIVO) as f:
+            datos = json.load(f)
+        for clave in ('agregados', 'quitados'):
+            lista = datos.get(clave, [])
+            if isinstance(lista, list):
+                _cambios_aut[clave] = [n for n in lista if _solo_numero(n)][:AUTORIZADOS_MAX]
+    except Exception:
+        pass                       # primera vez: solo los de config.py
+    _recalcular_autorizados()
+
+
+def _guardar_autorizados():
+    tmp = AUTORIZADOS_ARCHIVO + '.tmp'
+    try:
+        with open(tmp, 'w') as f:
+            json.dump(_cambios_aut, f)
+        os.rename(tmp, AUTORIZADOS_ARCHIVO)    # así nunca queda a medias
+        return True
+    except Exception as e:
+        log('No se pudo guardar', AUTORIZADOS_ARCHIVO, e)
+        return False
+
+
+def leer_numero_sms(texto):
+    """'AUTORIZA +52 777 123 4567' -> '+527771234567'; None si no es válido.
+
+    El texto del SMS es solo un dato: después del comando solo se aceptan
+    dígitos, '+' al inicio y separadores (espacio, guion, punto, paréntesis).
+    Cualquier otro carácter hace que se rechace todo.
+    """
+    partes = texto.strip().split(None, 1)
+    if len(partes) < 2:
+        return None
+    resto = partes[1].strip()
+    if not resto or len(resto) > 25:
+        return None
+    digitos = ''
+    for i, c in enumerate(resto):
+        if c.isdigit() and c in '0123456789':
+            digitos += c
+        elif c == '+' and i == 0:
+            pass
+        elif c in ' -.()':
+            continue
+        else:
+            return None
+    if resto.startswith('+'):
+        if not 10 <= len(digitos) <= 15:
+            return None
+        return '+' + digitos
+    if len(digitos) == 10:
+        return '+52' + digitos
+    if len(digitos) == 12 and digitos.startswith('52'):
+        return '+' + digitos
+    return None
+
+
+def _corto(n):
+    return n[-10:]
+
+
+def autorizar_numero(n):
+    clave = n[-10:]
+    if any(x[-10:] == clave for x in AUTORIZADOS):
+        return 'El {} ya estaba autorizado.'.format(_corto(n))
+    if len(_cambios_aut['agregados']) >= AUTORIZADOS_MAX:
+        return 'Ya hay {} numeros agregados por SMS; quita alguno primero.'.format(AUTORIZADOS_MAX)
+    _cambios_aut['quitados'] = [q for q in _cambios_aut['quitados'] if q[-10:] != clave]
+    if not any(x[-10:] == clave for x in AUTORIZADOS_CONFIG):
+        _cambios_aut['agregados'].append(n)
+    _recalcular_autorizados()
+    if not _guardar_autorizados():
+        return 'Autorice el {} pero no pude guardarlo; se perdera al reiniciar.'.format(_corto(n))
+    return 'Listo, autorice el {}. Autorizados: {}.'.format(_corto(n), len(AUTORIZADOS))
+
+
+def quitar_numero(n):
+    clave = n[-10:]
+    if not any(x[-10:] == clave for x in AUTORIZADOS):
+        return 'El {} no estaba en autorizados.'.format(_corto(n))
+    _cambios_aut['agregados'] = [a for a in _cambios_aut['agregados'] if a[-10:] != clave]
+    if any(x[-10:] == clave for x in AUTORIZADOS_CONFIG) and \
+            not any(q[-10:] == clave for q in _cambios_aut['quitados']):
+        _cambios_aut['quitados'].append(n)
+    _recalcular_autorizados()
+    guardado = _guardar_autorizados()
+    texto = 'Listo, quite el {}.'.format(_corto(n))
+    if es_admin(n):
+        texto += ' Ojo: es administrador y puede seguir mandando comandos.'
+    if not AUTORIZADOS:
+        texto += ' La lista quedo vacia: CUALQUIER numero puede mandar comandos.'
+    if not guardado:
+        texto += ' No pude guardarlo; se perdera al reiniciar.'
+    return texto
+
+
+def textos_autorizados():
+    """Lista para SMS, partida en mensajes de hasta 150 caracteres."""
+    if not AUTORIZADOS:
+        return ['Autorizados: ninguno, asi que cualquier numero puede mandar comandos. '
+                'Los administradores siempre pueden.']
+    textos, actual = [], 'Autorizados ({}):'.format(len(AUTORIZADOS))
+    for n in AUTORIZADOS:
+        if len(actual) + 11 > 150:
+            textos.append(actual)
+            actual = ''
+        actual = (actual + ' ' + _corto(n)).strip()
+    textos.append(actual)
+    return textos
+
+
+_leer_autorizados()
 
 
 def es_admin(numero):
@@ -460,17 +624,48 @@ def ocupado():
                 or saldo_esperando or camioneta_encendida.is_set())
 
 
+class LedPWM:
+    """LED con brillo fijo por PWM (1 kHz). value(1) = prende al brillo dado."""
+
+    def __init__(self, pin, brillo):
+        try:
+            brillo = int(brillo)
+        except (TypeError, ValueError):
+            brillo = 50
+        brillo = max(0, min(100, brillo))
+        self._duty = brillo * 65535 // 100
+        self._encendido = None
+        try:
+            self._pwm = machine.PWM(machine.Pin(pin, machine.Pin.OUT), freq=1000, duty_u16=0)
+            self._pin = None
+        except Exception as e:      # si el PWM falla, se usa como LED normal
+            log('PWM no disponible en IO{}: {}'.format(pin, e))
+            self._pwm = None
+            self._pin = machine.Pin(pin, machine.Pin.OUT, value=0)
+
+    def value(self, v):
+        v = 1 if v else 0
+        if v == self._encendido:
+            return
+        self._encendido = v
+        if self._pwm is not None:
+            self._pwm.duty_u16(self._duty if v else 0)
+        else:
+            self._pin.value(v)
+
+
 async def controlar_leds():
     """Cada 100 ms:
     - Verde derecho (IO7): siempre encendido mientras el programa corre.
     - Rojo (IO17): encendido mientras trabaja (GPS, SMS, actualización...).
-    - Azul (IO4): fijo = sin señal; parpadeo rápido = con señal.
+    - Azul (IO4): fijo = con señal; parpadeo (0,5 s) = sin señal. Con PWM
+      al LED_AZUL_BRILLO % para que no deslumbre.
     - Amarillo (IO38): 1 s después de mover el relevador; parpadeo lento
       si hay un bloqueo esperando a que se apague la camioneta.
     - Tablero rojo (IO12) / verde izquierdo (IO41): bloqueada / puede arrancar.
     """
     led_ocupado = machine.Pin(PIN_LED_OCUPADO, machine.Pin.OUT, value=0)
-    led_senal = machine.Pin(PIN_LED_SENAL, machine.Pin.OUT, value=1)
+    led_senal = LedPWM(PIN_LED_SENAL, LED_AZUL_BRILLO)
     led_relevador = machine.Pin(PIN_LED_RELEVADOR, machine.Pin.OUT, value=0)
     led_tablero = machine.Pin(PIN_LED_TABLERO, machine.Pin.OUT, value=0)
     led_permitido = machine.Pin(PIN_LED_PERMITIDO, machine.Pin.OUT, value=0)
@@ -483,7 +678,7 @@ async def controlar_leds():
             con = conectado()
         except Exception:
             con = False
-        led_senal.value(n % 2 if con else 1)
+        led_senal.value(1 if con else (n // 5) % 2)
         if relevador_activo_ms is not None and \
                 time.ticks_diff(time.ticks_ms(), relevador_activo_ms) < 1000:
             led_relevador.value(1)
@@ -715,6 +910,25 @@ async def revisar_sms():
                 log('DESBLOQUEA rechazado para', numero)
             else:
                 pendientes.append([numero, mover_relevador(False)])
+        elif comando in ('AUTORIZA', 'AUTORIZAR', 'ALTA',
+                         'QUITA', 'QUITAR', 'BAJA', 'AUTORIZADOS'):
+            if not es_admin(numero):
+                pendientes.append([numero, 'Solo un administrador puede cambiar los autorizados.'])
+                log(comando, 'rechazado para', numero)
+            elif comando == 'AUTORIZADOS':
+                for t in textos_autorizados():
+                    pendientes.append([numero, t])
+            else:
+                nuevo = leer_numero_sms(texto)
+                if not nuevo:
+                    pendientes.append([numero, 'Numero no valido. Ejemplo: {} 7771234567'.format(
+                        'QUITA' if comando in ('QUITA', 'QUITAR', 'BAJA') else 'AUTORIZA')])
+                elif comando in ('QUITA', 'QUITAR', 'BAJA'):
+                    pendientes.append([numero, quitar_numero(nuevo)])
+                    log('QUITA', nuevo, 'por', numero)
+                else:
+                    pendientes.append([numero, autorizar_numero(nuevo)])
+                    log('AUTORIZA', nuevo, 'por', numero)
         elif comando in ('ACTUALIZA', 'ACTUALIZAR'):
             if not es_admin(numero):
                 pendientes.append([numero, 'Solo un administrador puede actualizar el programa.'])
